@@ -1,5 +1,6 @@
 const topalbumElem = parent.document.getElementById("topalbum");
 const albumsElem = parent.document.getElementById("albums");
+const scrollElem = parent.document.getElementById("scroll");
 
 function play(album, tracknum) {
     fetch(location.origin + "/stream?album=" + album + "&track=" + tracknum).then(resp => {
@@ -7,7 +8,7 @@ function play(album, tracknum) {
             fetch(location.origin + "/touch?album=" + album).then(resp => {
                 if (resp.status == 200) {
                     if (topalbumElem.innerHTML != album)
-                        albumsElem.src = location.origin + "/albums?scroll=0";
+                        albumsElem.src = location.origin + "/albums?scroll=" + scrollElem.innerHTML;
                 }
             });
         }

@@ -4,11 +4,14 @@ let volumeTimeId = setTimeout(function () { canSetVol = true }, volumeTimeout);
 
 const albumsElem = document.getElementById("albums");
 const tracksElem = document.getElementById("tracks");
+const scrollElem = document.getElementById("scroll");
 const controlsElem = document.getElementById("controls");
 
 function loadalbums(scroll) {
-    if (scroll != null)
+    if (scroll != null) {
+        scrollElem.innerHTML = scroll;
         albumsElem.src = location.origin + "/albums?scroll=" + scroll;
+    }
     else
         albumsElem.src = location.origin + "/albums";
 }
