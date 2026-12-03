@@ -9,7 +9,11 @@ typedef struct tracks_list_t {
   struct tracks_list_t *pv;
   char *file;
   long number;
+  long disk;
 } tracks_list;
+
+long disk_min;
+long disk_max;
 
 tracks_list *get_tracks() {
   tracks_list *tracks = NULL;
@@ -22,29 +26,48 @@ tracks_list *get_tracks() {
   dp = opendir(".");
   if (dp) {
     while ((ep = readdir(dp)))
-      if (ep->d_type == DT_REG && FLAC__metadata_get_tags(ep->d_name, &tags))
-        for (i = 0; i < tags->data.vorbis_comment.num_comments; i++)
+      if (ep->d_type == DT_REG && FLAC__metadata_get_tags(ep->d_name, &tags)) {
+        long number = 0;
+        long disk = 0;
+        for (i = 0; i < tags->data.vorbis_comment.num_comments; i++) {
           if (!strncmp("TRACKNUMBER=",
                        (char *)tags->data.vorbis_comment.comments[i].entry,
-                       strlen("TRACKNUMBER="))) {
-            tracks_list *tracks_next = malloc(sizeof(tracks_list));
-            tracks_next->file = malloc(strlen(ep->d_name) + 1);
-            strcpy(tracks_next->file, ep->d_name);
-            tracks_next->nx = NULL;
-            tracks_next->number =
+                       strlen("TRACKNUMBER=")))
+            number =
                 strtol((char *)(tags->data.vorbis_comment.comments[i].entry +
                                 strlen("TRACKNUMBER=")),
                        NULL, 10);
-            if (tracks) {
-              tracks_last->nx = tracks_next;
-              tracks_next->pv = tracks_last;
-              tracks_last = tracks_next;
-            } else {
-              tracks_next->pv = NULL;
-              tracks = tracks_next;
-              tracks_last = tracks;
-            }
+          if (!strncmp("DISCNUMBER=",
+                       (char *)tags->data.vorbis_comment.comments[i].entry,
+                       strlen("DISCNUMBER=")))
+            disk = strtol((char *)(tags->data.vorbis_comment.comments[i].entry +
+                                   strlen("DISCNUMBER=")),
+                          NULL, 10);
+        }
+        if (number) {
+          tracks_list *tracks_next = malloc(sizeof(tracks_list));
+          tracks_next->file = malloc(strlen(ep->d_name) + 1);
+          strcpy(tracks_next->file, ep->d_name);
+          tracks_next->nx = NULL;
+          tracks_next->number = number;
+          tracks_next->disk = disk;
+          if (tracks) {
+            if (disk < disk_min)
+              disk_min = disk;
+            if (disk > disk_max)
+              disk_max = disk;
+            tracks_last->nx = tracks_next;
+            tracks_next->pv = tracks_last;
+            tracks_last = tracks_next;
+          } else {
+            disk_max = disk;
+            disk_min = disk;
+            tracks_next->pv = NULL;
+            tracks = tracks_next;
+            tracks_last = tracks;
           }
+        }
+      }
     closedir(dp);
   }
   return tracks;
@@ -56,7 +79,7 @@ tracks_list *sort_tracks(tracks_list *tracks) {
   while (slow) {
     tracks_list *fast = first;
     while (fast != slow) {
-      if (fast->number > slow->number) {
+      if (fast->disk == slow->disk && fast->number > slow->number) {
         tracks_list *tmp = slow->pv;
         slow->pv->nx = slow->nx;
         if (slow->nx)
@@ -78,13 +101,20 @@ tracks_list *sort_tracks(tracks_list *tracks) {
   return first;
 }
 
-int send_tracks(tracks_list *tracks) {
+int send_tracks(tracks_list *tracks_first) {
   char data[4096];
-  strcpy(data, tracks->file);
-  while (tracks->nx) {
-    strcat(data, "\r\n");
-    tracks = tracks->nx;
-    strcat(data, tracks->file);
+  data[0] = '\0';
+  long disk;
+  for (disk = disk_min; disk <= disk_max; disk++) {
+    tracks_list *tracks = tracks_first;
+    while (tracks) {
+      if (tracks->disk == disk) {
+        if (strlen(data) > 0)
+          strcat(data, "\r\n");
+        strcat(data, tracks->file);
+      }
+      tracks = tracks->nx;
+    }
   }
   if (strlen(data) < 4096) {
     printf("HTTP/1.1 200 OK\r\n%s%lu\r\n%s\r\n\r\n%s",
